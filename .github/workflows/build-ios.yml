@@ -1,0 +1,59 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install engine dependencies
+        run: pnpm install --dir engine --frozen-lockfile
+
+      - name: Test filtering engine
+        run: pnpm --dir engine test
+
+      - name: Build and sync engine
+        run: node tools/sync-engine.mjs
+
+      - name: Build iOS application
+        run: |
+          xcodebuild \
+            -project ios/NoScroll.xcodeproj \
+            -scheme NoScroll \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            NOSCROLL_ENTITLEMENTS="" \
+            PUBLIK_GATE_MODE=optional \
+            APP_NAME=NoScroll \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Debug-iphoneos/NoScroll.app Payload/
+          zip -qr NoScroll.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoScroll-iOS
+          path: NoScroll.ipa
